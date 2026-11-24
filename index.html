@@ -8953,7 +8953,7 @@
         return encodeURIComponent(key)+'='+encodeURIComponent(typeof payload[key]==='string'?payload[key]:JSON.stringify(payload[key]));
       }).join('&').length;
       if((payload.action==='member_gate_action'||payload.action==='member_gate_bulk_action')&&gateQueryLength<=1800){
-        return appsScriptJsonp(payload,null,20000).then(function(result){
+        return appsScriptJsonp(payload,null,90000).then(function(result){
           if(!result||result.status!=='success')throw new Error(result&&result.message?result.message:'The gate action was not confirmed by the server.');
           return result;
         });
