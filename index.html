@@ -1380,7 +1380,8 @@
         return;
       }
     }
-    function notifyRequestAsync(action,params){if(action==='create')return;
+    function notifyRequestAsync(action,params){
+      if(action==='create')return;
       var requestActions=['create','add_team_members','request_lead_device_add','request_member_device_add','request_revoke_device','request_lead_revoke_device','request_remove_member','request_lead_remove_member'];
       if(requestActions.indexOf(action)===-1)return;
       var notificationParams={
@@ -6538,7 +6539,19 @@
         button.textContent=t('office_submit_request');
       }
     }
-    async function waitForCreatedPass(requestId){var deadline=Date.now()+60000,pollDelay=500,operationResult=null;while(Date.now()<deadline){operationResult=await appsScriptJsonp({action:'get_operation_result',requestId:requestId},null,10000);if(operationResult)break;await new Promise(function(resolve){setTimeout(resolve,pollDelay);});pollDelay=Math.min(pollDelay*2,3000);}if(!operationResult)throw new Error('The server did not confirm the saved pass. Refresh My Passes before trying again.');if(operationResult.status!=='success')throw new Error(operationResult.message||'The request could not be saved.');return operationResult;}async function submitRequest(ka){
+    async function waitForCreatedPass(requestId){
+      var deadline=Date.now()+60000,pollDelay=500,operationResult=null;
+      while(Date.now()<deadline){
+        operationResult=await appsScriptJsonp({action:'get_operation_result',requestId:requestId},null,10000);
+        if(operationResult)break;
+        await new Promise(function(resolve){setTimeout(resolve,pollDelay);});
+        pollDelay=Math.min(pollDelay*2,3000);
+      }
+      if(!operationResult)throw new Error('The server did not confirm the saved pass. Refresh My Passes before trying again.');
+      if(operationResult.status!=='success')throw new Error(operationResult.message||'The request could not be saved.');
+      return operationResult;
+    }
+    async function submitRequest(ka){
       var requestCountry=document.getElementById('req-country');
       var requestFacility=document.getElementById('req-location');
       var requestType=document.getElementById('req-type');
@@ -6621,7 +6634,7 @@
         accountPin=userSecurityPin||localPin;
       }
       const tempId='NOON-'+Math.floor(100000+Math.random()*900000);
-      let tempPass={UniqueID:tempId,VisitorName:vName,type:type,location:selectedLocation,startDate:startDateVal,EndDate:endDateVal,Status:'Pending',HostEmail:hMail};
+      let tempPass={UniqueID:tempId,VisitorName:vName,Type:type,Location:selectedLocation,StartDate:startDateVal,EndDate:endDateVal,Status:'Pending',HostEmail:hMail};
       if(autoRefreshTimer)clearInterval(autoRefreshTimer);
       existingPasses.push(tempPass);localStorage.setItem(cachedKey,JSON.stringify(existingPasses));renderMyPasses(existingPasses);
       if(currentUser.role==='admin'&&vni)vni.value="";
@@ -6638,9 +6651,9 @@
         beginPleaseWait('PLEASE WAIT...');
         try{
           await fetch(freshScriptUrl(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload),mode:'no-cors'});
-          notifyRequestAsync(payload.action,payload);
-          loadMyPasses(true,true);
-          await waitForCreatedPass(tempId);await loadMyPasses(true,false);openAddMoreModal(tempId);
+          await waitForCreatedPass(tempId);
+          await loadMyPasses(true,false);
+          openAddMoreModal(tempId);
         }catch(e){
           console.error(e);
           existingPasses.pop();localStorage.setItem(cachedKey,JSON.stringify(existingPasses));renderMyPasses(existingPasses);
@@ -7014,6 +7027,42 @@
       if(!Number.isFinite(start)||start<=0)return '—';
       const minutes=Math.max(0,Math.floor(((now||Date.now())-start)/60000));
       return Math.floor(minutes/60)+'h '+(minutes%60)+'m';
+    }
+    function getAdminPassActiveCheckIn(pass){
+      let logs=[];
+      try{
+        logs=Array.isArray(pass.GateLogs)?pass.GateLogs:JSON.parse(String(pass.GateLogs||'[]'));
+        if(!Array.isArray(logs))throw new Error('Gate logs are not a list.');
+      }catch(error){
+        console.warn('[Admin pass duration] Gate logs could not be read; hiding the active timer.',error);
+        return null;
+      }
+      const latestByMember=Object.create(null);
+      let hasMemberEvents=false,lastGroupEvent=null;
+      logs.forEach(function(log){
+        if(!log)return;
+        const action=String(log.action||'').toUpperCase();
+        if(log.memberKey){
+          hasMemberEvents=true;
+          latestByMember[String(log.memberKey)]={action:action,time:log.time};
+        }else if(action==='IN'||action==='OUT'){
+          lastGroupEvent={action:action,time:log.time};
+        }
+      });
+      if(hasMemberEvents){
+        let earliest=null;
+        Object.keys(latestByMember).forEach(function(memberKey){
+          const state=latestByMember[memberKey];
+          if(state.action!=='IN')return;
+          const checkIn=parseFlexibleDate(state.time);
+          if(checkIn&&(!earliest||checkIn.getTime()<earliest.getTime()))earliest=checkIn;
+        });
+        return earliest;
+      }
+      if(lastGroupEvent){
+        return lastGroupEvent.action==='IN'?parseFlexibleDate(lastGroupEvent.time):null;
+      }
+      return pass.CheckInTime&&!pass.CheckOutTime?parseFlexibleDate(pass.CheckInTime):null;
     }
     function updateActiveRequestDurations(){
       const now=Date.now();
@@ -7508,10 +7557,9 @@
                 +'<button class="btn-primary btn-danger" onclick="adminRevokePass(\''+row.UniqueID+'\')">🚫 REVOKE PASS</button>'
                 +'<button class="btn-primary btn-outline" onclick="openExtendPass(\''+row.UniqueID+'\',\''+rType+'\')">'+t('btn_extend')+'</button>'
                 +'</div>';
-              let ciTime='-';let durHtml='—';let checkInTimestamp=0;
-              const isInside=!!row.CheckInTime&&!row.CheckOutTime;
-              if(row.CheckInTime)ciTime=formatTime(row.CheckInTime);
-              if(isInside){const ciDate=parseFlexibleDate(row.CheckInTime);if(ciDate){checkInTimestamp=ciDate.getTime();durHtml=formatElapsedDuration(checkInTimestamp);}}
+              let ciTime='-';let durHtml='0h 0m';let checkInTimestamp=0;
+              const activeCheckIn=getAdminPassActiveCheckIn(row);
+              if(activeCheckIn){ciTime=formatTime(activeCheckIn);checkInTimestamp=activeCheckIn.getTime();durHtml=formatElapsedDuration(checkInTimestamp);}
               const emailText=escapeHistoryText(rHostEmail);
               const emailCell=rHostEmail?'<span class="active-request-card-email">Email: '+emailText+'</span> <button type="button" class="copy-email-button" data-copy-email="'+emailText+'" onclick="copyRequestEmail(this)" title="Copy email" aria-label="Copy email address">⧉</button>':'';
               const badgeHtml=dateBadge.replace(/^<br>/,'');
@@ -9042,7 +9090,7 @@
           }
           return pollOperation();
         }
-          var deadline=Date.now()+15000;
+          var deadline=Date.now()+((payload.action==='member_gate_action'||payload.action==='member_gate_bulk_action')?90000:15000);
           var pollDelay=500;
         function scheduleNext(){
           if(Date.now()>=deadline){
