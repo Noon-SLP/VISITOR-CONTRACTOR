@@ -1624,6 +1624,8 @@
       pass_history_eyebrow:'GLOBAL ADMIN ARCHIVE',
       all_passes_search:'Search name, pass ID, email, type, or location',
       archived_statuses:'Rejected & completed',
+      newest_first:'Newest first (High to low)',
+      oldest_first:'Oldest first (Low to high)',
       archive_location:'Location',
       host_email:'Host Email',
       archive_from:'FROM',
@@ -1647,6 +1649,8 @@
       pass_history_eyebrow:'أرشيف المسؤول العام',
       all_passes_search:'ابحث بالاسم أو رقم التصريح أو البريد الإلكتروني أو النوع أو الموقع',
       archived_statuses:'المرفوضة والمكتملة',
+      newest_first:'الأحدث أولاً (من الأعلى إلى الأقل)',
+      oldest_first:'الأقدم أولاً (من الأقل إلى الأعلى)',
       archive_location:'الموقع',
       host_email:'بريد المضيف',
       archive_from:'من',
@@ -6189,6 +6193,10 @@
         officeVisitorRefreshTimer=null;
       }
       if(vId==='ops'&&currentUser&&currentUser.role==='admin')loadMyPasses(false,false);
+      if(vId==='admin'&&currentUser&&currentUser.role==='admin'&&currentUser.accessLevel==='superadmin'){
+        var archiveSection=document.getElementById('admin-sec-all-passes');
+        if(archiveSection&&!archiveSection.classList.contains('hidden'))switchAdminTab('approvals');
+      }
     }
   
     let imageGallery=[],imageGalleryIndex=0,imageZoom=1,fullscreenImageModalPlaceholder=null;
@@ -7118,8 +7126,19 @@
           option.textContent=optionData[0]==='all'?t('archived_statuses'):t(optionData[1]);
           statusFilter.appendChild(option);
         });
+        var sortOrder=document.createElement('select');
+        sortOrder.id='all-passes-sort-order';
+        sortOrder.className='input-field';
+        sortOrder.setAttribute('aria-label','Sort pass history by date');
+        [['desc','newest_first'],['asc','oldest_first']].forEach(function(optionData){
+          var option=document.createElement('option');
+          option.value=optionData[0];
+          option.textContent=t(optionData[1]);
+          sortOrder.appendChild(option);
+        });
         toolbar.appendChild(search);
         toolbar.appendChild(statusFilter);
+        toolbar.appendChild(sortOrder);
         var list=document.createElement('div');
         list.id='all-passes-list';
         list.className='all-pass-grid';
@@ -7129,6 +7148,7 @@
         dashboard.appendChild(section);
         search.addEventListener('input',renderAdminPassArchive);
         statusFilter.addEventListener('change',renderAdminPassArchive);
+        sortOrder.addEventListener('change',renderAdminPassArchive);
       }
       if(section&&!canUseArchive)section.classList.add('hidden');
       if(section){
@@ -7136,6 +7156,7 @@
         var archiveEyebrow=section.querySelector('.pass-history-eyebrow');
         var archiveSearch=section.querySelector('#all-passes-search');
         var archiveStatus=section.querySelector('#all-passes-status-filter');
+        var archiveSort=section.querySelector('#all-passes-sort-order');
         if(archiveTitle)archiveTitle.textContent=t('all_passes');
         if(archiveEyebrow)archiveEyebrow.textContent=t('pass_history_eyebrow');
         if(archiveSearch)archiveSearch.placeholder=t('all_passes_search');
@@ -7143,6 +7164,10 @@
           archiveStatus.options[0].textContent=t('archived_statuses');
           archiveStatus.options[1].textContent=t('status_completed');
           archiveStatus.options[2].textContent=t('status_rejected');
+        }
+        if(archiveSort&&archiveSort.options.length===2){
+          archiveSort.options[0].textContent=t('newest_first');
+          archiveSort.options[1].textContent=t('oldest_first');
         }
       }
       if(!document.getElementById('admin-pass-archive-styles')){
@@ -7200,9 +7225,30 @@
       return latest;
     }
 
-    function getPassDecisionSortTime(pass){
-      var latest=getLatestPassDecision(pass);
-      return latest?latest.timestamp.getTime():0;
+    function getPassHistorySortTime(pass){
+      var status=getAdminArchiveStatus(pass).toLowerCase();
+      var latestTimestamp=0;
+      function consider(value){
+        var date=parseFlexibleDate(value);
+        if(date&&date.getTime()>latestTimestamp)latestTimestamp=date.getTime();
+      }
+      if(status==='rejected'){
+        consider(pass&&pass.RejectedAt);
+        getPassDecisionHistory(pass).forEach(function(entry){
+          if(String(entry&&entry.decision||'').toLowerCase()==='rejected')consider(entry.timestamp);
+        });
+      }else{
+        consider(pass&&pass.RevokedAt);
+        consider(pass&&pass.CompletedAt);
+        consider(pass&&pass.CheckOutTime);
+        getPassDecisionHistory(pass).forEach(function(entry){
+          var decision=String(entry&&entry.decision||'').toLowerCase();
+          if(decision==='revoked'||decision==='completed')consider(entry.timestamp);
+        });
+      }
+      if(latestTimestamp)return latestTimestamp;
+      var fallback=parseFlexibleDate(pass&&(pass.EndDate||pass.StartDate));
+      return fallback?fallback.getTime():0;
     }
 
     function isRecentlyApprovedPass(pass){
@@ -7243,18 +7289,29 @@
       var count=document.getElementById('all-passes-count');
       var search=document.getElementById('all-passes-search');
       var statusFilter=document.getElementById('all-passes-status-filter');
+      var sortOrder=document.getElementById('all-passes-sort-order');
       if(!section||!list||!count)return;
       var query=String(search&&search.value||'').trim().toLowerCase();
       var filter=String(statusFilter&&statusFilter.value||'all').toLowerCase();
+      var sortDirection=sortOrder&&sortOrder.value==='asc'?1:-1;
+      var startInput=document.getElementById('filter-start');
+      var endInput=document.getElementById('filter-end');
+      var filterStart=startInput&&startInput.value||'';
+      var filterEnd=endInput&&endInput.value||'';
       var passes=(Array.isArray(globalAdminData)?globalAdminData:[]).filter(function(pass){
         if(!pass||!pass.UniqueID)return false;
+        if(!isDateInRange(pass.StartDate,currentAdminFilter,filterStart,filterEnd))return false;
         var status=getAdminArchiveStatus(pass).toLowerCase();
         if(status!=='rejected'&&status!=='completed')return false;
         if(filter!=='all'&&status!==filter)return false;
         var haystack=[pass.UniqueID,pass.VisitorName,pass.CompanyName,pass.Company,pass.ProjectName,pass.HostEmail,pass.Type,pass.Location].join(' ').toLowerCase();
         return !query||haystack.indexOf(query)!==-1;
       });
-      passes.sort(function(a,b){return getPassDecisionSortTime(b)-getPassDecisionSortTime(a);});
+      passes.sort(function(a,b){
+        var dateDifference=getPassHistorySortTime(a)-getPassHistorySortTime(b);
+        if(dateDifference)return dateDifference*sortDirection;
+        return String(a.UniqueID||'').localeCompare(String(b.UniqueID||''))*sortDirection;
+      });
       count.textContent=passes.length+' '+t(passes.length===1?'pass_count_one':'pass_count_many');
       while(list.firstChild)list.removeChild(list.firstChild);
       if(!passes.length){
