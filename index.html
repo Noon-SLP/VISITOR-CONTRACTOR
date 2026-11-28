@@ -627,13 +627,13 @@
     #dashboard-admin .active-request-card-checkin-meta{display:flex;flex-wrap:wrap;align-items:center;gap:7px 10px;min-width:0}
     #dashboard-admin .active-request-card-checkin-label{min-width:0;max-width:100%;font-size:10px;overflow-wrap:anywhere}
     #dashboard-admin .active-request-card-checkin-details{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;min-width:0}
-    #dashboard-admin .active-request-card-checkin-meta .active-request-card-duration{flex:none;padding:4px 7px;gap:5px}
+    #dashboard-admin .active-request-card-checkin-meta .active-request-card-occupancy{flex:none;padding:4px 7px;gap:5px}
     #dashboard-admin .active-request-card-type-badge{display:inline-flex;flex:0 0 auto;align-items:center;min-width:0}
     #dashboard-admin .active-request-card-type-badge>span{margin-top:0!important;padding:5px 8px!important;font-size:12px!important;line-height:1.25!important}
     #dashboard-admin .active-request-card-location{max-width:100%;min-width:0;color:#d5deeb;font-size:13px;font-weight:750;line-height:1.35;overflow-wrap:anywhere}
-    #dashboard-admin .active-request-card-duration{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid rgba(255,199,0,.48);border-radius:7px;background:linear-gradient(110deg,rgba(255,199,0,.18),rgba(255,199,0,.08));color:#ffe17a;font-size:12px;font-weight:850;letter-spacing:.025em;box-shadow:inset 0 1px rgba(255,255,255,.08),0 0 12px rgba(255,199,0,.07)}
-    #dashboard-admin .active-request-card-duration-label{font-size:9px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
-    #dashboard-admin .active-request-card-duration-value{font-size:15px;font-weight:900;font-variant-numeric:tabular-nums}
+    #dashboard-admin .active-request-card-occupancy{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid rgba(255,199,0,.48);border-radius:7px;background:linear-gradient(110deg,rgba(255,199,0,.18),rgba(255,199,0,.08));color:#ffe17a;font-size:12px;font-weight:850;letter-spacing:.025em;box-shadow:inset 0 1px rgba(255,255,255,.08),0 0 12px rgba(255,199,0,.07)}
+    #dashboard-admin .active-request-card-occupancy-label{font-size:9px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+    #dashboard-admin .active-request-card-occupancy-value{font-size:15px;font-weight:900;font-variant-numeric:tabular-nums}
     #dashboard-admin #admin-table-active .active-request-card .active-actions-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:100%;min-width:0;gap:5px;margin-top:11px;overflow:visible;padding:0}
     #dashboard-admin #admin-table-active .active-request-card .active-actions-grid .btn-primary{flex:initial;width:100%;min-width:0;min-height:34px;padding:5px 3px;border-radius:6px;font-size:9px;font-weight:850;letter-spacing:0;line-height:1.15;text-align:center;white-space:normal;overflow-wrap:anywhere}
     #dashboard-admin .active-request-empty{padding:25px 14px;color:#a0acbd;text-align:center;font-size:12px;line-height:1.5}
@@ -6006,15 +6006,11 @@
         if(document.visibilityState==='hidden')return;
         if(r==='ops')loadMyPasses(false,true);
         else if(r==='admin'){
-          updateActiveRequestDurations();
           loadAdminData(true);
           refreshAdminApprovalPanels();
         }
       },r==='admin'?30000:15000);
     }
-    document.addEventListener('visibilitychange',function(){
-      if(document.visibilityState!=='hidden')updateActiveRequestDurations();
-    });
     function toggleFullScreen(){const d=document,de=d.documentElement;const req=de.requestFullscreen||de.mozRequestFullScreen||de.webkitRequestFullScreen||de.msRequestFullscreen;const exit=d.exitFullscreen||d.mozCancelFullScreen||d.webkitExitFullscreen||d.msExitFullscreen;try{if(!d.fullscreenElement&&!d.mozFullScreenElement&&!d.webkitFullscreenElement&&!d.msFullscreenElement){if(req)Promise.resolve(req.call(de)).catch(function(e){console.warn('Fullscreen request failed:',e);});else alert("Fullscreen not supported");}else if(exit)Promise.resolve(exit.call(d)).catch(function(e){console.warn('Exiting fullscreen failed:',e);});}catch(e){console.warn('Fullscreen operation failed:',e);alert("Fullscreen is unavailable in this browser.");}}
     function toggleSidebar(){const sb=document.getElementById('sidebar');if(!sb)return;sb.classList.toggle('minimized');const isMinimized=sb.classList.contains('minimized');document.body.classList.toggle('sidebar-minimized',isMinimized);const button=sb.querySelector('.toggle-btn');if(button)button.setAttribute('aria-expanded',String(!isMinimized));}
     const appLayout=document.getElementById('app-layout');
@@ -7022,20 +7018,37 @@
     function formatHistoryDurationValue(startValue,endValue,storedValue){
       return formatHistoryDuration(startValue,endValue,storedValue).replace(/^DURATION:\s*/,'');
     }
-    function formatElapsedDuration(startTimestamp,now){
-      const start=Number(startTimestamp);
-      if(!Number.isFinite(start)||start<=0)return '—';
-      const minutes=Math.max(0,Math.floor(((now||Date.now())-start)/60000));
-      return Math.floor(minutes/60)+'h '+(minutes%60)+'m';
+    function normalizeAdminGateMemberIdentity(value){
+      return String(value||'').toLowerCase().replace(/[\s\u0021-\u002F\u003A-\u0040\u005B-\u0060\u007B-\u007E]/g,'');
     }
-    function getAdminPassActiveCheckIn(pass){
+    function getAdminPassGateSummary(pass){
+      const rosterKeys=Object.create(null);
+      rosterKeys.lead=true;
+      let totalCount=1;
+      String(pass.TeamMembers||'').split(/\n\s*\n/).forEach(function(block){
+        const nameMatch=block.match(/Name:\s*([^|\r\n]+)/i);
+        const idMatch=block.match(/Iqama:\s*([^|\r\n]*)/i);
+        if(!nameMatch&&!idMatch||/\*NEW_MEMBER\*|\[NEW\]/i.test(block))return;
+        const name=String(nameMatch?nameMatch[1]:'Team Member')
+          .replace(/\*NEW_MEMBER\*|\[NEW\]|\*NEW\*|\(NEW\)|\[REMOVE_REQUESTED\]|\*\[REMOVE_REQUESTED\]\*/gi,'').trim();
+        const id=idMatch?String(idMatch[1]).trim():'';
+        let identity=normalizeAdminGateMemberIdentity(id);
+        if(!identity||identity==='na'||identity==='none'||identity==='unknown')identity=normalizeAdminGateMemberIdentity(name);
+        if(!identity)return;
+        const key='member:'+identity;
+        if(!rosterKeys[key]){
+          rosterKeys[key]=true;
+          totalCount++;
+        }
+      });
+
       let logs=[];
       try{
         logs=Array.isArray(pass.GateLogs)?pass.GateLogs:JSON.parse(String(pass.GateLogs||'[]'));
         if(!Array.isArray(logs))throw new Error('Gate logs are not a list.');
       }catch(error){
-        console.warn('[Admin pass duration] Gate logs could not be read; hiding the active timer.',error);
-        return null;
+        console.warn('[Admin pass occupancy] Gate logs could not be read.',error);
+        return {insideCount:null,totalCount:totalCount,checkIn:null};
       }
       const latestByMember=Object.create(null);
       let hasMemberEvents=false,lastGroupEvent=null;
@@ -7044,31 +7057,35 @@
         const action=String(log.action||'').toUpperCase();
         if(log.memberKey){
           hasMemberEvents=true;
-          latestByMember[String(log.memberKey)]={action:action,time:log.time};
+          if(action==='IN'||action==='OUT')latestByMember[String(log.memberKey)]={action:action,time:log.time};
         }else if(action==='IN'||action==='OUT'){
           lastGroupEvent={action:action,time:log.time};
         }
       });
       if(hasMemberEvents){
         let earliest=null;
+        let insideCount=0;
         Object.keys(latestByMember).forEach(function(memberKey){
           const state=latestByMember[memberKey];
-          if(state.action!=='IN')return;
+          if(state.action!=='IN'||!rosterKeys[memberKey])return;
+          insideCount++;
           const checkIn=parseFlexibleDate(state.time);
           if(checkIn&&(!earliest||checkIn.getTime()<earliest.getTime()))earliest=checkIn;
         });
-        return earliest;
+        return {insideCount:insideCount,totalCount:totalCount,checkIn:earliest};
       }
       if(lastGroupEvent){
-        return lastGroupEvent.action==='IN'?parseFlexibleDate(lastGroupEvent.time):null;
+        const recordedCount=Number(lastGroupEvent.headCount);
+        const insideCount=lastGroupEvent.action==='IN'
+          ?Math.min(totalCount,recordedCount>0?Math.floor(recordedCount):1)
+          :0;
+        return {
+          insideCount:insideCount,
+          totalCount:totalCount,
+          checkIn:insideCount?parseFlexibleDate(lastGroupEvent.time):null
+        };
       }
-      return pass.CheckInTime&&!pass.CheckOutTime?parseFlexibleDate(pass.CheckInTime):null;
-    }
-    function updateActiveRequestDurations(){
-      const now=Date.now();
-      document.querySelectorAll('.active-request-card-duration-value[data-check-in-ms]').forEach(function(element){
-        element.textContent=formatElapsedDuration(element.dataset.checkInMs,now);
-      });
+      return {insideCount:0,totalCount:totalCount,checkIn:null};
     }
   
     async function copyRequestEmail(button){
@@ -7557,13 +7574,14 @@
                 +'<button class="btn-primary btn-danger" onclick="adminRevokePass(\''+row.UniqueID+'\')">🚫 REVOKE PASS</button>'
                 +'<button class="btn-primary btn-outline" onclick="openExtendPass(\''+row.UniqueID+'\',\''+rType+'\')">'+t('btn_extend')+'</button>'
                 +'</div>';
-              let ciTime='-';let durHtml='0h 0m';let checkInTimestamp=0;
-              const activeCheckIn=getAdminPassActiveCheckIn(row);
-              if(activeCheckIn){ciTime=formatTime(activeCheckIn);checkInTimestamp=activeCheckIn.getTime();durHtml=formatElapsedDuration(checkInTimestamp);}
+              let ciTime='-';
+              const gateSummary=getAdminPassGateSummary(row);
+              if(gateSummary.checkIn)ciTime=formatTime(gateSummary.checkIn);
+              const occupancyText=gateSummary.insideCount===null?'— / '+gateSummary.totalCount:gateSummary.insideCount+' / '+gateSummary.totalCount;
               const emailText=escapeHistoryText(rHostEmail);
               const emailCell=rHostEmail?'<span class="active-request-card-email">Email: '+emailText+'</span> <button type="button" class="copy-email-button" data-copy-email="'+emailText+'" onclick="copyRequestEmail(this)" title="Copy email" aria-label="Copy email address">⧉</button>':'';
               const badgeHtml=dateBadge.replace(/^<br>/,'');
-              const activeCard='<article class="active-request-card"><div class="active-request-card-heading"><div class="active-request-card-identity"><strong class="active-request-card-name">'+escapeHistoryText(rVisitorName)+'</strong>'+emailCell+'</div><div class="active-request-card-state">'+cbHtml+'<span class="active-request-status">ACTIVE</span></div></div><div class="active-request-card-meta"><span class="active-request-card-dates">📅 VALIDITY: '+escapeHistoryText(dateStr)+'</span></div><div class="active-request-card-checkin"><div class="active-request-card-checkin-meta"><span class="active-request-card-checkin-label">CHECK-IN: '+escapeHistoryText(ciTime)+'</span><span class="active-request-card-duration"><span class="active-request-card-duration-label">Duration</span><strong class="active-request-card-duration-value"'+(checkInTimestamp?' data-check-in-ms="'+checkInTimestamp+'"':'')+'>'+escapeHistoryText(durHtml)+'</strong></span></div><div class="active-request-card-checkin-details">'+(badgeHtml?'<span class="active-request-card-type-badge">'+badgeHtml+'</span>':'')+'<span class="active-request-card-location">📍 '+escapeHistoryText(rLocation)+'</span></div></div>'+actionBtns+'</article>';
+              const activeCard='<article class="active-request-card"><div class="active-request-card-heading"><div class="active-request-card-identity"><strong class="active-request-card-name">'+escapeHistoryText(rVisitorName)+'</strong>'+emailCell+'</div><div class="active-request-card-state">'+cbHtml+'<span class="active-request-status">ACTIVE</span></div></div><div class="active-request-card-meta"><span class="active-request-card-dates">📅 VALIDITY: '+escapeHistoryText(dateStr)+'</span></div><div class="active-request-card-checkin"><div class="active-request-card-checkin-meta"><span class="active-request-card-checkin-label">CHECK-IN: '+escapeHistoryText(ciTime)+'</span><span class="active-request-card-occupancy"><span class="active-request-card-occupancy-label">Checked in</span><strong class="active-request-card-occupancy-value">'+escapeHistoryText(occupancyText)+'</strong></span></div><div class="active-request-card-checkin-details">'+(badgeHtml?'<span class="active-request-card-type-badge">'+badgeHtml+'</span>':'')+'<span class="active-request-card-location">📍 '+escapeHistoryText(rLocation)+'</span></div></div>'+actionBtns+'</article>';
               if(isChecked)activeCheckedCount++;
               if(String(rType).trim().toLowerCase()==='contractor'){
                 hContractorActive+=activeCard;
