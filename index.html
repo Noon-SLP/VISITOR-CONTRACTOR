@@ -1626,6 +1626,8 @@
       archived_statuses:'Rejected & completed',
       newest_first:'Newest first (High to low)',
       oldest_first:'Oldest first (Low to high)',
+      all_types:'All types',
+      office_filter:'Office',
       archive_location:'Location',
       host_email:'Host Email',
       archive_from:'FROM',
@@ -1636,7 +1638,7 @@
       revoked_by:'Revoked by',
       pass_decisions:'PASS DECISION RECORD',
       pass_decision_history:'DECISION HISTORY',
-      no_pass_matches:'No passes match the selected search or status.',
+      no_pass_matches:'No passes match the selected search, type, or status.',
       no_passes_available:'No passes are available.',
       pass_count_one:'pass',
       pass_count_many:'passes',
@@ -1651,6 +1653,8 @@
       archived_statuses:'المرفوضة والمكتملة',
       newest_first:'الأحدث أولاً (من الأعلى إلى الأقل)',
       oldest_first:'الأقدم أولاً (من الأقل إلى الأعلى)',
+      all_types:'كل الأنواع',
+      office_filter:'المكتب',
       archive_location:'الموقع',
       host_email:'بريد المضيف',
       archive_from:'من',
@@ -1661,7 +1665,7 @@
       revoked_by:'تم إلغاء التصريح بواسطة',
       pass_decisions:'سجل قرارات التصريح',
       pass_decision_history:'سجل القرارات',
-      no_pass_matches:'لا توجد تصاريح تطابق البحث أو الحالة المحددة.',
+      no_pass_matches:'لا توجد تصاريح تطابق البحث أو النوع أو الحالة المحددة.',
       no_passes_available:'لا توجد تصاريح متاحة.',
       pass_count_one:'تصريح',
       pass_count_many:'تصاريح',
@@ -7126,6 +7130,16 @@
           option.textContent=optionData[0]==='all'?t('archived_statuses'):t(optionData[1]);
           statusFilter.appendChild(option);
         });
+        var typeFilter=document.createElement('select');
+        typeFilter.id='all-passes-type-filter';
+        typeFilter.className='input-field';
+        typeFilter.setAttribute('aria-label','Filter pass history by type');
+        [['all','all_types'],['visitor','visitor'],['contractor','contractor'],['office','office_filter']].forEach(function(optionData){
+          var option=document.createElement('option');
+          option.value=optionData[0];
+          option.textContent=t(optionData[1]);
+          typeFilter.appendChild(option);
+        });
         var sortOrder=document.createElement('select');
         sortOrder.id='all-passes-sort-order';
         sortOrder.className='input-field';
@@ -7138,6 +7152,7 @@
         });
         toolbar.appendChild(search);
         toolbar.appendChild(statusFilter);
+        toolbar.appendChild(typeFilter);
         toolbar.appendChild(sortOrder);
         var list=document.createElement('div');
         list.id='all-passes-list';
@@ -7148,6 +7163,7 @@
         dashboard.appendChild(section);
         search.addEventListener('input',renderAdminPassArchive);
         statusFilter.addEventListener('change',renderAdminPassArchive);
+        typeFilter.addEventListener('change',renderAdminPassArchive);
         sortOrder.addEventListener('change',renderAdminPassArchive);
       }
       if(section&&!canUseArchive)section.classList.add('hidden');
@@ -7156,6 +7172,7 @@
         var archiveEyebrow=section.querySelector('.pass-history-eyebrow');
         var archiveSearch=section.querySelector('#all-passes-search');
         var archiveStatus=section.querySelector('#all-passes-status-filter');
+        var archiveType=section.querySelector('#all-passes-type-filter');
         var archiveSort=section.querySelector('#all-passes-sort-order');
         if(archiveTitle)archiveTitle.textContent=t('all_passes');
         if(archiveEyebrow)archiveEyebrow.textContent=t('pass_history_eyebrow');
@@ -7164,6 +7181,12 @@
           archiveStatus.options[0].textContent=t('archived_statuses');
           archiveStatus.options[1].textContent=t('status_completed');
           archiveStatus.options[2].textContent=t('status_rejected');
+        }
+        if(archiveType&&archiveType.options.length===4){
+          archiveType.options[0].textContent=t('all_types');
+          archiveType.options[1].textContent=t('visitor');
+          archiveType.options[2].textContent=t('contractor');
+          archiveType.options[3].textContent=t('office_filter');
         }
         if(archiveSort&&archiveSort.options.length===2){
           archiveSort.options[0].textContent=t('newest_first');
@@ -7225,7 +7248,7 @@
       return latest;
     }
 
-    function getPassHistorySortTime(pass){
+    function getPassHistoryEventTime(pass){
       var status=getAdminArchiveStatus(pass).toLowerCase();
       var latestTimestamp=0;
       function consider(value){
@@ -7240,22 +7263,36 @@
       }else{
         consider(pass&&pass.RevokedAt);
         consider(pass&&pass.CompletedAt);
-        consider(pass&&pass.CheckOutTime);
+        if(String(pass&&pass.Status||'').trim().toLowerCase()==='completed'){
+          consider(pass&&pass.CheckOutTime);
+        }
         getPassDecisionHistory(pass).forEach(function(entry){
           var decision=String(entry&&entry.decision||'').toLowerCase();
           if(decision==='revoked'||decision==='completed')consider(entry.timestamp);
         });
+        if(!latestTimestamp){
+          var expiry=parseFlexibleDate(pass&&(pass.EndDate||pass.StartDate));
+          if(expiry){
+            expiry.setHours(23,59,59,999);
+            latestTimestamp=expiry.getTime();
+          }
+        }
       }
-      if(latestTimestamp)return latestTimestamp;
+      return latestTimestamp;
+    }
+
+    function getPassHistorySortTime(pass){
+      var eventTime=getPassHistoryEventTime(pass);
+      if(eventTime)return eventTime;
       var fallback=parseFlexibleDate(pass&&(pass.EndDate||pass.StartDate));
       return fallback?fallback.getTime():0;
     }
 
-    function isRecentlyApprovedPass(pass){
-      var latest=getLatestPassDecision(pass);
-      return !!(latest&&String(latest.decision).toLowerCase()==='approved'&&
-        Date.now()-latest.timestamp.getTime()<24*60*60*1000&&
-        latest.timestamp.getTime()<=Date.now());
+    function isRecentlyArchivedPass(pass){
+      var status=getAdminArchiveStatus(pass).toLowerCase();
+      if(status!=='completed'&&status!=='rejected')return false;
+      var eventTime=getPassHistoryEventTime(pass);
+      return !!(eventTime&&Date.now()-eventTime<24*60*60*1000&&eventTime<=Date.now());
     }
 
     function formatPassDecisionAudit(pass,prefix){
@@ -7293,6 +7330,8 @@
       if(!section||!list||!count)return;
       var query=String(search&&search.value||'').trim().toLowerCase();
       var filter=String(statusFilter&&statusFilter.value||'all').toLowerCase();
+      var typeControl=document.getElementById('all-passes-type-filter');
+      var typeFilter=String(typeControl&&typeControl.value||'all').toLowerCase();
       var sortDirection=sortOrder&&sortOrder.value==='asc'?1:-1;
       var startInput=document.getElementById('filter-start');
       var endInput=document.getElementById('filter-end');
@@ -7304,6 +7343,9 @@
         var status=getAdminArchiveStatus(pass).toLowerCase();
         if(status!=='rejected'&&status!=='completed')return false;
         if(filter!=='all'&&status!==filter)return false;
+        var passType=String(pass.Type||'').trim().toLowerCase();
+        var typeKey=passType==='contractor'?'contractor':passType.indexOf('office')!==-1?'office':'visitor';
+        if(typeFilter!=='all'&&typeKey!==typeFilter)return false;
         var haystack=[pass.UniqueID,pass.VisitorName,pass.CompanyName,pass.Company,pass.ProjectName,pass.HostEmail,pass.Type,pass.Location].join(' ').toLowerCase();
         return !query||haystack.indexOf(query)!==-1;
       });
@@ -7336,7 +7378,7 @@
         badge.dataset.status=status.toLowerCase();
         badge.textContent=t('status_'+status.toLowerCase());
         heading.appendChild(name);
-        if(isRecentlyApprovedPass(pass)){
+        if(isRecentlyArchivedPass(pass)){
           var newBadge=document.createElement('span');
           newBadge.className='all-pass-new-badge';
           newBadge.textContent=t('new_pass_badge');
@@ -8591,11 +8633,24 @@
         const result=await appsScriptAction({action:'check_out',id:id,guardInfo:adminInfo,headCount:1,forceStatus:'Completed'},60000);
         if(!result.time)throw new Error('The server confirmed the gate action without returning its recorded time.');
         if(String(result.action||'').toUpperCase()!=='OUT')throw new Error('The server response did not confirm that the pass was checked out.');
+        if(!result.revokedBy||!result.revokedAt)throw new Error('The server did not confirm that revocation details were recorded.');
         const item=globalAdminData.find(function(pass){return String(pass.UniqueID)===String(id);});
         if(item){
+          const previousStatus=String(item.Status||'');
           item.Status='Completed';
           item.CheckOutTime=result.time;
           item.ScannedByGuard=adminInfo;
+          item.RevokedBy=result.revokedBy;
+          item.RevokedAt=result.revokedAt;
+          var decisionHistory=getPassDecisionHistory(item);
+          decisionHistory.push({
+            passType:String(item.Type||''),
+            decision:'Revoked',
+            actor:result.revokedBy,
+            timestamp:result.revokedAt,
+            previousStatus:previousStatus
+          });
+          item.DecisionHistory=decisionHistory;
           localStorage.setItem('cached_admin_data',JSON.stringify(globalAdminData));
           renderAdminData(globalAdminData);
           if(item.HostEmail)localStorage.removeItem('cached_passes_'+String(item.HostEmail).toLowerCase().trim());
