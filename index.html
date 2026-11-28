@@ -601,6 +601,14 @@
     #dashboard-admin .active-requests-toolbar .active-request-search{flex:1 1 220px;min-width:150px;height:34px;padding:6px 10px;border:1px solid rgba(148,166,190,.19);border-radius:7px;background:rgba(5,9,15,.72);color:#eef2f8;font-size:11px;outline:none}
     #dashboard-admin .active-requests-toolbar .active-request-search::placeholder{color:#8491a5}
     #dashboard-admin .active-requests-toolbar .active-request-search:focus{border-color:rgba(255,199,0,.72);box-shadow:0 0 0 3px rgba(255,199,0,.09)}
+    #dashboard-admin .active-request-search-wrap{position:relative;z-index:5;flex:1 1 240px;min-width:190px}
+    #dashboard-admin .active-request-search-wrap .active-request-search{width:100%}
+    #dashboard-admin .active-requests-toolbar .active-request-filter-select{flex:0 1 170px;min-width:135px;height:34px;padding:5px 8px;border:1px solid rgba(148,166,190,.19);border-radius:7px;background:rgba(5,9,15,.82);color:#eef2f8;font-size:10px;outline:none}
+    #dashboard-admin .active-requests-toolbar .active-request-filter-select:focus{border-color:rgba(255,199,0,.72);box-shadow:0 0 0 3px rgba(255,199,0,.09)}
+    #dashboard-admin .active-member-suggestions{position:absolute;top:calc(100% + 5px);left:0;right:0;max-height:260px;overflow:auto;padding:5px;border:1px solid rgba(148,166,190,.28);border-radius:8px;background:#111722;box-shadow:0 12px 30px rgba(0,0,0,.48)}
+    #dashboard-admin .active-member-suggestions[hidden]{display:none}
+    #dashboard-admin .active-member-suggestion{display:block;width:100%;padding:8px 10px;border:0;border-radius:5px;background:transparent;color:#e5eaf2;font-size:11px;text-align:left;cursor:pointer}
+    #dashboard-admin .active-member-suggestion:hover,#dashboard-admin .active-member-suggestion:focus{background:rgba(255,199,0,.13);color:#ffe17a;outline:none}
     #dashboard-admin .active-requests-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
     #dashboard-admin .active-request-column{min-width:0;overflow:hidden;border:1px solid rgba(148,163,184,.2);border-radius:10px;background:linear-gradient(145deg,rgba(17,23,34,.96),rgba(11,15,23,.96))}
     #dashboard-admin .active-request-column-title{display:flex;align-items:center;justify-content:center;gap:9px;min-height:58px;padding:13px 12px;border-bottom:1px solid rgba(56,189,248,.42);background:linear-gradient(110deg,rgba(37,99,235,.24),rgba(8,145,178,.2));color:#ffe17a;font-size:15px;font-weight:900;letter-spacing:.075em;text-align:center}
@@ -1842,7 +1850,7 @@
     }
     function safeImg(u){return normalizeImageUrl(u)||'data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'40\' height=\'40\'%3E%3Crect width=\'40\' height=\'40\' fill=\'%23333\'/%3E%3Ctext x=\'20\' y=\'24\' font-size=\'14\' text-anchor=\'middle\' fill=\'%23888\'%3E%3F%3C/text%3E%3C/svg%3E';}
   
-    const urlParams=new URLSearchParams(window.location.search);const currentRoleParam=urlParams.get('role')||'default';const SESSION_KEY='noon_session_'+currentRoleParam;const GUARD_SESSION_KEY='noon_session_guard';const SESSION_MAX_AGE_MS=12*60*60*1000;let adminSignupMode=false;let adminPasswordResetMode=false;let html5QrCode=null;let scannerFacingMode='environment';let scannerLibraryPromise=null;let scannerOperation=Promise.resolve();let currentUser=null;let currentScannedID=null;let currentScanAction='check_in';let currentAdminFilter='all';let autoRefreshTimer=null;let globalAdminData=[];let showOfficeRequests=false;let activeRequestsSearchTerm='';let globalAdminHistory=[];let adminDataScopes={approvals:{country:'all',facility:'all'},history:{country:'all',facility:'all'},analytics:{country:'all',facility:'all'}};let myPassesData=[];let checkedPrintIds=new Set();let liveStream=null;let currentFacingMode='environment';let targetPhotoType='';let capturedImages={iqama:null,selfie:null,imeiphoto:null,vehicle:null,fmpoc:null};let teamList=[];let currentTeamCounter=1;let isProcessingScan=false;let userSecurityPin=null;let lockedPassesData=null;let pinCreateMode='submit';let currentBatchType='new';
+    const urlParams=new URLSearchParams(window.location.search);const currentRoleParam=urlParams.get('role')||'default';const SESSION_KEY='noon_session_'+currentRoleParam;const GUARD_SESSION_KEY='noon_session_guard';const SESSION_MAX_AGE_MS=12*60*60*1000;let adminSignupMode=false;let adminPasswordResetMode=false;let html5QrCode=null;let scannerFacingMode='environment';let scannerLibraryPromise=null;let scannerOperation=Promise.resolve();let currentUser=null;let currentScannedID=null;let currentScanAction='check_in';let currentAdminFilter='all';let autoRefreshTimer=null;let globalAdminData=[];let showOfficeRequests=false;let activeRequestsSearchTerm='';let activeRequestsSearchField='all';let activeRequestsTypeFilter='';let activeRequestsLocationFilter='';let globalAdminHistory=[];let adminDataScopes={approvals:{country:'all',facility:'all'},history:{country:'all',facility:'all'},analytics:{country:'all',facility:'all'}};let myPassesData=[];let checkedPrintIds=new Set();let liveStream=null;let currentFacingMode='environment';let targetPhotoType='';let capturedImages={iqama:null,selfie:null,imeiphoto:null,vehicle:null,fmpoc:null};let teamList=[];let currentTeamCounter=1;let isProcessingScan=false;let userSecurityPin=null;let lockedPassesData=null;let pinCreateMode='submit';let currentBatchType='new';
     let guardSessionExpiryTimer=null;
     let historySortOrder='desc';
     let expandedHistoryGroups=new Set();
@@ -7494,6 +7502,37 @@
       });
     }
   
+    function getActiveRequestMemberOptions(row){
+      const members=[];
+      const seen=Object.create(null);
+      function addMember(name,iqama){
+        name=String(name||'').trim();
+        if(!name)return;
+        iqama=String(iqama||'N/A').trim()||'N/A';
+        const normalizedIqama=normalizeTeamMemberIqama(iqama).trim();
+        const identity=normalizedIqama&&normalizedIqama.toLowerCase()!=='n/a'
+          ?normalizedIqama.toLowerCase()
+          :name.toLowerCase().replace(/\s+/g,' ');
+        if(seen[identity])return;
+        seen[identity]=true;
+        members.push({name:name,iqama:iqama});
+      }
+      const leadRaw=String(row.VisitorName||'').replace(/\s*\[LEAD_REMOVE_REQUESTED\]/ig,'').trim();
+      const leadIdMatch=leadRaw.match(/\(ID:\s*(.*?)\)\s*$/i);
+      const leadName=leadIdMatch?leadRaw.replace(/\s*\(ID:\s*.*?\)\s*$/i,'').trim():leadRaw;
+      addMember(leadName,leadIdMatch?leadIdMatch[1]:'N/A');
+      String(row.TeamMembers||'').split(/\n\s*\n/).forEach(function(block,index){
+        const nameMatch=block.match(/^Name:[ \t]*([^|\r\n]*)/mi);
+        const iqamaMatch=block.match(/^[^\r\n]*\|[ \t]*Iqama:[ \t]*([^|\r\n]*)/mi);
+        if(!nameMatch&&!iqamaMatch)return;
+        const rawName=nameMatch&&nameMatch[1].trim()?nameMatch[1].trim():'Team Member '+(index+1);
+        const name=rawName
+          .replace(/\*NEW_MEMBER\*|\[NEW\]|\*NEW\*|\(NEW\)|\[REMOVE_REQUESTED\]|\*\[REMOVE_REQUESTED\]\*/gi,'')
+          .replace(/\s*\[REQUESTED_AT:[^\]]*\]/gi,'').trim();
+        addMember(name,iqamaMatch?normalizeTeamMemberIqama(iqamaMatch[1])||'N/A':'N/A');
+      });
+      return members;
+    }
     function renderAdminData(data){
       if(!Array.isArray(data)){data=[];}
       globalAdminData=data;
@@ -7584,8 +7623,11 @@
               const emailText=escapeHistoryText(rHostEmail);
               const emailCell=rHostEmail?'<span class="active-request-card-email">Email: '+emailText+'</span> <button type="button" class="copy-email-button" data-copy-email="'+emailText+'" onclick="copyRequestEmail(this)" title="Copy email" aria-label="Copy email address">⧉</button>':'';
               const badgeHtml=dateBadge.replace(/^<br>/,'');
-              const activeSearchText=[rVisitorName,rHostEmail,rLocation,rType,row.UniqueID,row.PassID,row.TrackingID,row.CompanyName,row.Company,row.ProjectName,row['Company / Contractor Name'],row.TeamMembers].join(' ');
-              const activeCard='<article class="active-request-card" data-search="'+escapeHistoryText(activeSearchText)+'"><div class="active-request-card-heading"><div class="active-request-card-identity"><strong class="active-request-card-name">'+escapeHistoryText(rVisitorName)+'</strong>'+emailCell+'</div><div class="active-request-card-state">'+cbHtml+'<span class="active-request-status">ACTIVE</span></div></div><div class="active-request-card-meta"><span class="active-request-card-dates">📅 VALIDITY: '+escapeHistoryText(dateStr)+'</span></div><div class="active-request-card-checkin"><div class="active-request-card-checkin-meta"><span class="active-request-card-checkin-label">CHECK-IN: '+escapeHistoryText(ciTime)+'</span><span class="active-request-card-occupancy"><span class="active-request-card-occupancy-label">Checked in</span><strong class="active-request-card-occupancy-value">'+escapeHistoryText(occupancyText)+'</strong></span></div><div class="active-request-card-checkin-details">'+(badgeHtml?'<span class="active-request-card-type-badge">'+badgeHtml+'</span>':'')+'<span class="active-request-card-location">📍 '+escapeHistoryText(rLocation)+'</span></div></div>'+actionBtns+'</article>';
+              const hostName=String(row.HostName||'').split('||PIN:')[0];
+              const memberOptions=getActiveRequestMemberOptions(row);
+              const memberSearchText=memberOptions.map(function(member){return member.name+' '+member.iqama;}).join(' ');
+              const activeSearchText=[hostName,rHostEmail,rVisitorName,row.SlpTicketNo,row.ContactNo,row.InvitedBy,rLocation,rType,row.UniqueID,row.PassID,row.TrackingID,row.CompanyName,row.Company,row.ProjectName,row['Company / Contractor Name'],memberSearchText].join(' ');
+              const activeCard='<article class="active-request-card" data-pass-id="'+escapeHistoryText(row.UniqueID)+'" data-search="'+escapeHistoryText(activeSearchText)+'" data-host-name="'+escapeHistoryText(hostName)+'" data-host-email="'+escapeHistoryText(rHostEmail)+'" data-visitor-name="'+escapeHistoryText(rVisitorName)+'" data-ticket-no="'+escapeHistoryText(row.SlpTicketNo||'')+'" data-contact-no="'+escapeHistoryText(row.ContactNo||'')+'" data-invited-by="'+escapeHistoryText(row.InvitedBy||'')+'" data-team-members="'+escapeHistoryText(memberSearchText)+'" data-member-options="'+escapeHistoryText(JSON.stringify(memberOptions))+'" data-type="'+escapeHistoryText(rType)+'" data-location="'+escapeHistoryText(rLocation)+'"><div class="active-request-card-heading"><div class="active-request-card-identity"><strong class="active-request-card-name">'+escapeHistoryText(rVisitorName)+'</strong>'+emailCell+'</div><div class="active-request-card-state">'+cbHtml+'<span class="active-request-status">ACTIVE</span></div></div><div class="active-request-card-meta"><span class="active-request-card-dates">📅 VALIDITY: '+escapeHistoryText(dateStr)+'</span></div><div class="active-request-card-checkin"><div class="active-request-card-checkin-meta"><span class="active-request-card-checkin-label">CHECK-IN: '+escapeHistoryText(ciTime)+'</span><span class="active-request-card-occupancy"><span class="active-request-card-occupancy-label">Checked in</span><strong class="active-request-card-occupancy-value">'+escapeHistoryText(occupancyText)+'</strong></span></div><div class="active-request-card-checkin-details">'+(badgeHtml?'<span class="active-request-card-type-badge">'+badgeHtml+'</span>':'')+'<span class="active-request-card-location">📍 '+escapeHistoryText(rLocation)+'</span></div></div>'+actionBtns+'</article>';
               if(isChecked)activeCheckedCount++;
               if(String(rType).trim().toLowerCase()==='contractor'){
                 hContractorActive+=activeCard;
@@ -7615,7 +7657,12 @@
           var legacySelectAll=activeTable.querySelector('#selectAllCheckbox');
           if(legacySelectAll)legacySelectAll.id='selectAllCheckboxHeader';
         }
-        tActive.innerHTML='<tr><td colspan="8"><div class="active-requests-toolbar"><label><input type="checkbox" id="selectAllCheckbox" '+(activeCount>0&&activeCheckedCount===activeCount?'checked':'')+' '+(activeCount?'':'disabled')+' onclick="toggleSelectAll(this)"><span>Select all active passes for printing</span></label><input type="search" id="active-request-search" class="active-request-search" placeholder="Search active requests..." aria-label="Search active requests" value="'+escapeHistoryText(activeRequestsSearchTerm)+'" oninput="filterActiveRequests(this.value)"><span>'+activeCount+' active</span></div><div class="active-requests-columns"><section class="active-request-column visitor-request-column"><div class="active-request-column-title"><span class="active-request-column-heading">'+(showOfficeRequests?'OFFICE REQUESTS':'VISITOR REQUESTS')+' <span class="active-request-count">'+selectedVisitorCount+'</span></span><button type="button" class="admin-office-request-toggle" onclick="toggleAdminOfficeRequests()">'+(showOfficeRequests?'VISITOR REQUESTS':'OFFICE REQUEST')+'</button></div>'+visitorRows+'</section><section class="active-request-column contractor-request-column"><div class="active-request-column-title">CONTRACTOR REQUESTS <span class="active-request-count">'+contractorActiveCount+'</span></div>'+contractorRows+'</section></div></td></tr>';
+        tActive.innerHTML='<tr><td colspan="8"><div class="active-requests-toolbar"><label><input type="checkbox" id="selectAllCheckbox" '+(activeCount>0&&activeCheckedCount===activeCount?'checked':'')+' '+(activeCount?'':'disabled')+' onclick="toggleSelectAll(this)"><span>Select all active passes for printing</span></label><select id="active-request-search-field" class="active-request-filter-select" aria-label="Search field" onchange="changeActiveRequestSearchField(this.value)"><option value="all">All fields</option><option value="hostName">Host Name</option><option value="hostEmail">Host Email</option><option value="visitorName">Visitor Name</option><option value="ticketNo">SLP Ticket No</option><option value="contactNo">Contact No.</option><option value="invitedBy">Invited by Whom</option><option value="teamMembers">Lead/Team members</option></select><div class="active-request-search-wrap"><input type="search" id="active-request-search" class="active-request-search" placeholder="Search active requests..." aria-label="Search active requests" value="'+escapeHistoryText(activeRequestsSearchTerm)+'" oninput="filterActiveRequests(this.value)" onfocus="filterActiveRequests(this.value)" onblur="hideActiveMemberSuggestions()"><div id="active-member-suggestions" class="active-member-suggestions" hidden></div></div><select id="active-request-type-filter" class="active-request-filter-select" aria-label="Filter by type" onchange="changeActiveRequestTypeFilter(this.value)"><option value="">All Types</option></select><select id="active-request-location-filter" class="active-request-filter-select" aria-label="Filter by location" onchange="changeActiveRequestLocationFilter(this.value)"><option value="">All Locations</option></select><span>'+activeCount+' active</span></div><div class="active-requests-columns"><section class="active-request-column visitor-request-column"><div class="active-request-column-title"><span class="active-request-column-heading">'+(showOfficeRequests?'OFFICE REQUESTS':'VISITOR REQUESTS')+' <span class="active-request-count">'+selectedVisitorCount+'</span></span><button type="button" class="admin-office-request-toggle" onclick="toggleAdminOfficeRequests()">'+(showOfficeRequests?'VISITOR REQUESTS':'OFFICE REQUEST')+'</button></div>'+visitorRows+'</section><section class="active-request-column contractor-request-column"><div class="active-request-column-title">CONTRACTOR REQUESTS <span class="active-request-count">'+contractorActiveCount+'</span></div>'+contractorRows+'</section></div></td></tr>';
+        populateActiveRequestFilterOptions('active-request-type-filter','data-type','All Types',activeRequestsTypeFilter);
+        populateActiveRequestFilterOptions('active-request-location-filter','data-location','All Locations',activeRequestsLocationFilter);
+        const fieldSelect=document.getElementById('active-request-search-field');
+        if(fieldSelect)fieldSelect.value=activeRequestsSearchField;
+        updateActiveRequestSearchPlaceholder();
         filterActiveRequests(activeRequestsSearchTerm);
       }
       updateAdminPendingBadges(countPendingAccessRequests(data),facilityAdminPendingCount);
@@ -7634,16 +7681,157 @@
       const sd=document.getElementById('stat-date');if(sd)sd.innerHTML=topDates.map(function(kv){return '<div class="stat-row"><span>'+kv[0]+'</span><span class="stat-val" style="color:var(--noon-yellow);">'+kv[1]+'</span></div>';}).join('')||'<div class="stat-row"><span>-</span></div>';
     }
   
+    function populateActiveRequestFilterOptions(selectId,dataAttribute,allLabel,selectedValue){
+      const select=document.getElementById(selectId);
+      if(!select)return '';
+      const values=Object.create(null);
+      document.querySelectorAll('#admin-table-active .active-request-card').forEach(function(card){
+        const value=String(card.getAttribute(dataAttribute)||'').trim();
+        if(value)values[value]=true;
+      });
+      select.textContent='';
+      const allOption=document.createElement('option');
+      allOption.value='';
+      allOption.textContent=allLabel;
+      select.appendChild(allOption);
+      Object.keys(values).sort(function(a,b){return a.localeCompare(b);}).forEach(function(value){
+        const option=document.createElement('option');
+        option.value=value;
+        option.textContent=value;
+        select.appendChild(option);
+      });
+      if(selectedValue&&!values[selectedValue])selectedValue='';
+      select.value=selectedValue||'';
+      return selectedValue||'';
+    }
+    function updateActiveRequestSearchPlaceholder(){
+      const input=document.getElementById('active-request-search');
+      if(!input)return;
+      const placeholders={
+        all:'Search active requests...',
+        hostName:'Search host name...',
+        hostEmail:'Search host email...',
+        visitorName:'Search visitor name...',
+        ticketNo:'Search SLP Ticket No...',
+        contactNo:'Search contact number...',
+        invitedBy:'Search invited by whom...',
+        teamMembers:'Search a lead or team member...'
+      };
+      input.placeholder=placeholders[activeRequestsSearchField]||placeholders.all;
+    }
+    function changeActiveRequestSearchField(value){
+      activeRequestsSearchField=value||'all';
+      const suggestionBox=document.getElementById('active-member-suggestions');
+      if(suggestionBox)suggestionBox.hidden=true;
+      updateActiveRequestSearchPlaceholder();
+      filterActiveRequests();
+    }
+    function changeActiveRequestTypeFilter(value){
+      activeRequestsTypeFilter=String(value||'');
+      filterActiveRequests();
+    }
+    function changeActiveRequestLocationFilter(value){
+      activeRequestsLocationFilter=String(value||'');
+      filterActiveRequests();
+    }
+    function showActiveMemberSuggestions(query){
+      const suggestionBox=document.getElementById('active-member-suggestions');
+      if(!suggestionBox)return;
+      suggestionBox.textContent='';
+      if(activeRequestsSearchField!=='teamMembers'){
+        suggestionBox.hidden=true;
+        return;
+      }
+      const seen=Object.create(null);
+      const suggestions=[];
+      document.querySelectorAll('#admin-table-active .active-request-card').forEach(function(card){
+        if(activeRequestsTypeFilter&&String(card.getAttribute('data-type')||'')!==activeRequestsTypeFilter)return;
+        if(activeRequestsLocationFilter&&String(card.getAttribute('data-location')||'')!==activeRequestsLocationFilter)return;
+        let members=[];
+        try{members=JSON.parse(String(card.getAttribute('data-member-options')||'[]'));}catch(error){console.warn('[Active request search] Member suggestions could not be read.',error);}
+        members.forEach(function(member){
+          if(!member||(query&&!String(member.name||'').toLowerCase().replace(/\s+/g,' ').includes(query)))return;
+          const passId=String(card.getAttribute('data-pass-id')||'');
+          const memberIqama=String(member.iqama||'').trim();
+          const identity=memberIqama&&memberIqama.toLowerCase()!=='n/a'
+            ?memberIqama.toLowerCase()
+            :String(member.name||'').toLowerCase().replace(/\s+/g,' ');
+          const key=passId+'|'+identity;
+          if(seen[key])return;
+          seen[key]=true;
+          suggestions.push({
+            passId:passId,
+            name:String(member.name||''),
+            iqama:String(member.iqama||'N/A'),
+            passName:String(card.querySelector('.active-request-card-name')&&card.querySelector('.active-request-card-name').textContent||''),
+            location:String(card.getAttribute('data-location')||'')
+          });
+        });
+      });
+      if(!suggestions.length){
+        const empty=document.createElement('div');
+        empty.className='active-member-suggestion';
+        empty.textContent='No matching lead or team member.';
+        suggestionBox.appendChild(empty);
+      }else{
+        suggestions.sort(function(a,b){return a.name.localeCompare(b.name);});
+        suggestions.slice(0,30).forEach(function(suggestion){
+          const option=document.createElement('button');
+          option.type='button';
+          option.className='active-member-suggestion';
+          option.textContent=suggestion.name+' — '+suggestion.passName+(suggestion.location?' · '+suggestion.location:'');
+          option.addEventListener('click',function(){
+            suggestionBox.hidden=true;
+            openViewRecord(suggestion.passId,null,{name:suggestion.name,iqama:suggestion.iqama});
+          });
+          suggestionBox.appendChild(option);
+        });
+        if(suggestions.length>30){
+          const more=document.createElement('div');
+          more.className='active-member-suggestion';
+          more.textContent='Type a name to narrow the list.';
+          suggestionBox.appendChild(more);
+        }
+      }
+      suggestionBox.hidden=false;
+    }
+    function hideActiveMemberSuggestions(){
+      setTimeout(function(){
+        const suggestionBox=document.getElementById('active-member-suggestions');
+        if(suggestionBox)suggestionBox.hidden=true;
+      },150);
+    }
     function filterActiveRequests(value){
-      activeRequestsSearchTerm=String(value||'');
-      const query=activeRequestsSearchTerm.trim().toLowerCase();
+      if(typeof value==='string')activeRequestsSearchTerm=value;
+      const query=activeRequestsSearchTerm.trim().toLowerCase().replace(/\s+/g,' ');
       const table=document.getElementById('admin-table-active');
       if(!table)return;
+      const field=document.getElementById('active-request-search-field');
+      if(field)activeRequestsSearchField=field.value||'all';
+      const typeFilter=document.getElementById('active-request-type-filter');
+      if(typeFilter)activeRequestsTypeFilter=typeFilter.value||'';
+      const locationFilter=document.getElementById('active-request-location-filter');
+      if(locationFilter)activeRequestsLocationFilter=locationFilter.value||'';
+      const fieldAttributes={
+        hostName:'data-host-name',
+        hostEmail:'data-host-email',
+        visitorName:'data-visitor-name',
+        ticketNo:'data-ticket-no',
+        contactNo:'data-contact-no',
+        invitedBy:'data-invited-by',
+        teamMembers:'data-team-members'
+      };
       table.querySelectorAll('.active-request-column').forEach(function(section){
         const cards=Array.prototype.slice.call(section.querySelectorAll('.active-request-card'));
         let visibleCount=0;
         cards.forEach(function(card){
-          const matches=!query||String(card.getAttribute('data-search')||'').toLowerCase().indexOf(query)!==-1;
+          const searchText=activeRequestsSearchField==='all'
+            ?String(card.getAttribute('data-search')||'')
+            :String(card.getAttribute(fieldAttributes[activeRequestsSearchField]||'data-search')||'');
+          const matchesQuery=!query||searchText.toLowerCase().replace(/\s+/g,' ').indexOf(query)!==-1;
+          const matchesType=!activeRequestsTypeFilter||String(card.getAttribute('data-type')||'')===activeRequestsTypeFilter;
+          const matchesLocation=!activeRequestsLocationFilter||String(card.getAttribute('data-location')||'')===activeRequestsLocationFilter;
+          const matches=matchesQuery&&matchesType&&matchesLocation;
           card.style.display=matches?'':'none';
           if(matches)visibleCount++;
         });
@@ -7651,9 +7839,10 @@
         if(count)count.textContent=String(visibleCount);
         const defaultEmpty=section.querySelector('.active-request-empty-default');
         const searchEmpty=section.querySelector('.active-request-empty-search');
-        if(defaultEmpty)defaultEmpty.style.display=!query&&cards.length===0?'':'none';
-        if(searchEmpty)searchEmpty.style.display=query&&visibleCount===0?'':'none';
+        if(defaultEmpty)defaultEmpty.style.display=!query&&!activeRequestsTypeFilter&&!activeRequestsLocationFilter&&cards.length===0?'':'none';
+        if(searchEmpty)searchEmpty.style.display=(query||activeRequestsTypeFilter||activeRequestsLocationFilter)&&visibleCount===0?'':'none';
       });
+      showActiveMemberSuggestions(query);
     }
     function toggleAdminOfficeRequests(){
       showOfficeRequests=!showOfficeRequests;
@@ -8409,7 +8598,7 @@
       if(firstInput)firstInput.focus();
     }
   
-    function openViewRecord(id,targetCategory){
+    function openViewRecord(id,targetCategory,targetMember){
       targetCategory=targetCategory||null;
       const r=globalAdminData.find(function(x){return String(x.UniqueID)===String(id);})||myPassesData.find(function(x){return String(x.UniqueID)===String(id);})||(guardPassCache&&guardPassCache.get(String(id).toUpperCase()));
       if(!r)return;
@@ -8425,7 +8614,7 @@
             passPhotoDetailsLoaded[id]=true;
             var viewModal=document.getElementById('view-record-modal');
             if(viewModal&&viewModal.dataset.passId===String(id)&&!viewModal.classList.contains('hidden')){
-              openViewRecord(id,targetCategory);
+              openViewRecord(id,targetCategory,targetMember);
             }
           }).catch(function(detailError){
             console.error('[Pass details] Unable to load lead photo links.',detailError);
@@ -8533,7 +8722,7 @@
             else if(m.isNew)rowStyle="display:grid;grid-template-columns:minmax(180px,1fr) minmax(170px,auto) minmax(180px,auto);align-items:center;gap:12px;background:rgba(255, 199, 0, 0.12);padding:16px;border-radius:8px;border:2px solid var(--noon-yellow);";
             let memberAnchor=m.isDeviceAddReq?'device-add-member-'+m.originalIndex:m.isRemoveRequested?'removal-member-'+m.originalIndex:m.isDeviceRevokeReq?'revoke-member-'+m.originalIndex:m.isNew?'new-member-'+m.originalIndex:'active-member-'+m.originalIndex;
             let pendingDeviceText=m.isDeviceAddReq?'<br><span style="font-size:11px;color:#93c5fd;font-weight:700;">Pending: '+escapeHistoryText(m.pendingDevice)+'</span>':'';
-            return '<div id="'+memberAnchor+'" class="modal-team-row" data-pass-id="'+escapeHistoryText(r.UniqueID)+'" data-member-iqama="'+escapeHistoryText(m.iqamaText)+'" style="'+rowStyle+'"><div style="min-width:0;"><div style="display:flex;align-items:center;flex-wrap:wrap;gap:7px;"><span style="color:#fff;font-weight:bold;font-size:15px;">'+escapeHistoryText(m.name)+'</span>'+newBadge+removalBadge+devAddBadge+'</div>'+requestedAtText+(!m.isNew?'<br><span style="font-size:12px;color:var(--text-muted);">ID: '+escapeHistoryText(m.iqamaText)+'</span>':'')+'<br>'+devHtml+devRevokeBadge+pendingDeviceText+'</div><div style="display:flex;justify-content:center;">'+imgsHtml+'</div><div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">'+newMemberActionsHtml+' '+revokeDevHtml+' '+removeBtnHtml+' '+removeReqHtml+' '+cancelReqHtml+'</div></div>';
+            return '<div id="'+memberAnchor+'" class="modal-team-row" data-pass-id="'+escapeHistoryText(r.UniqueID)+'" data-member-iqama="'+escapeHistoryText(m.iqamaText)+'" data-member-name="'+escapeHistoryText(m.name)+'" style="'+rowStyle+'"><div style="min-width:0;"><div style="display:flex;align-items:center;flex-wrap:wrap;gap:7px;"><span style="color:#fff;font-weight:bold;font-size:15px;">'+escapeHistoryText(m.name)+'</span>'+newBadge+removalBadge+devAddBadge+'</div>'+requestedAtText+(!m.isNew?'<br><span style="font-size:12px;color:var(--text-muted);">ID: '+escapeHistoryText(m.iqamaText)+'</span>':'')+'<br>'+devHtml+devRevokeBadge+pendingDeviceText+'</div><div style="display:flex;justify-content:center;">'+imgsHtml+'</div><div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">'+newMemberActionsHtml+' '+revokeDevHtml+' '+removeBtnHtml+' '+removeReqHtml+' '+cancelReqHtml+'</div></div>';
           };
           h+='<div style="grid-column:span 2;background:transparent;border-top:1px solid var(--border-color);padding-top:15px;margin-top:10px;">';
           if(arrNew.length>0){h+='<div id="section-add" style="background:rgba(255,199,0,.08);border:1px solid rgba(255,199,0,.4);border-radius:8px;padding:10px;margin-bottom:14px;"><div style="display:flex;align-items:center;gap:7px;margin-bottom:10px;border-bottom:1px solid rgba(255,199,0,.4);padding-bottom:6px;"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--noon-yellow);"></span><strong style="font-size:14px;color:var(--noon-yellow);">NEW MEMBERS - PENDING ADMIN APPROVAL ('+arrNew.length+')</strong>'+(currentUser&&currentUser.role==='admin'?'<button type="button" class="btn-primary btn-warning btn-sm" onclick="bulkApproveNewMembers(\''+r.UniqueID+'\')">ACCEPT ALL</button>':'<span style="color:var(--text-muted);font-size:11px;margin-left:auto;">PASS REMAINS APPROVED</span>')+'</div><div style="display:flex;flex-direction:column;gap:10px; margin-bottom:10px;">';arrNew.forEach(function(m){h+=renderMemberRow(m);});h+='</div></div>';}
@@ -8561,7 +8750,38 @@
       }
       if(modal){modal.dataset.passId=String(id);modal.classList.remove('hidden');}
       if(currentUser&&currentUser.role!=='admin')setTimeout(function(){setupBulkRemovalSelection(r.UniqueID);},0);
-      if(targetCategory){setTimeout(function(){let targetElem=document.getElementById('section-'+targetCategory);let memberElem=targetCategory==='remove'?document.querySelector('[id^=removal-member-]'):targetCategory==='revoke'?document.querySelector('[id^=revoke-member-]'):targetCategory==='device-add'?document.querySelector('[id^=device-add-member-]'):null;if(targetElem){let scrollTarget=memberElem||targetElem;scrollTarget.scrollIntoView({behavior:'smooth',block:'center'});let origBg=targetElem.style.backgroundColor;targetElem.style.transition='background-color 0.5s ease';targetElem.style.backgroundColor='rgba(255, 199, 0, 0.2)';targetElem.style.borderRadius='8px';targetElem.style.padding='10px';setTimeout(function(){targetElem.style.backgroundColor=origBg;},2000);}},300);}
+      if(targetCategory||targetMember){
+        setTimeout(function(){
+          var targetSection=targetCategory?document.getElementById('section-'+targetCategory):null;
+          var memberElem=null;
+          if(targetMember&&mc){
+            var targetName=String(targetMember.name||'').trim().toLowerCase().replace(/\s+/g,' ');
+            var targetIqama=normalizeTeamMemberIqama(targetMember.iqama).trim().toLowerCase();
+            var memberRows=Array.prototype.slice.call(mc.querySelectorAll('.modal-team-row[data-pass-id]'));
+            memberElem=memberRows.find(function(memberRow){
+              var rowName=String(memberRow.getAttribute('data-member-name')||'').trim().toLowerCase().replace(/\s+/g,' ');
+              var rowIqama=normalizeTeamMemberIqama(memberRow.getAttribute('data-member-iqama')).trim().toLowerCase();
+              return rowName===targetName&&(!targetIqama||targetIqama==='n/a'||rowIqama===targetIqama);
+            })||null;
+          }
+          var scrollTarget=memberElem||targetSection;
+          if(scrollTarget)scrollTarget.scrollIntoView({behavior:'smooth',block:'center'});
+          if(memberElem){
+            memberElem.style.transition='outline 0.2s ease, box-shadow 0.2s ease';
+            memberElem.style.outline='2px solid var(--noon-yellow)';
+            memberElem.style.boxShadow='0 0 18px rgba(255,199,0,.4)';
+            setTimeout(function(){memberElem.style.outline='';memberElem.style.boxShadow='';},2200);
+          }
+          if(targetSection){
+            var origBg=targetSection.style.backgroundColor;
+            targetSection.style.transition='background-color 0.5s ease';
+            targetSection.style.backgroundColor='rgba(255, 199, 0, 0.2)';
+            targetSection.style.borderRadius='8px';
+            targetSection.style.padding='10px';
+            setTimeout(function(){targetSection.style.backgroundColor=origBg;},2000);
+          }
+        },300);
+      }
     }
   
     function closeViewRecord(){const modal=document.getElementById('view-record-modal');if(modal)modal.classList.add('hidden');}
